@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { loadStoryData, type Character, type Chapter, type StoryData } from "./data/jsonLoader";
+import { loadStoryData, type Chapter, type StoryData } from "./data/jsonLoader";
 import CharacterTree from "./components/CharacterTree";
 import StoryTree from "./components/StoryTree";
 
-type View = "graph" | "tree" | "intro" | "index";
+type View = "graph" | "tree" | "intro";
 type Theme = "light" | "dark";
 
 // ── Theme helpers ─────────────────────────────────────────────────────
@@ -95,7 +95,6 @@ export default function App() {
       if (!inInput) {
         if (e.key === "g") setView("graph");
         if (e.key === "t") setView("tree");
-        if (e.key === "s") setView("index");
       }
     };
     document.addEventListener("keydown", handler);
@@ -114,12 +113,6 @@ export default function App() {
   }
   if (!data) return <div className="loading-screen">Failed to load story data.</div>;
 
-  const sortedChapters = [...data.chapters].sort((a, b) => a.timeline - b.timeline);
-  // TOC index — sort by chapterOrder, fall back to timeline if not set
-  const indexChapters = [...data.chapters].sort((a, b) =>
-    (a.chapterOrder ?? a.timeline) - (b.chapterOrder ?? b.timeline)
-  );
-
   return (
     <div className="app-shell">
       {/* ── HEADER ── */}
@@ -136,7 +129,6 @@ export default function App() {
 
         <div className="view-controls">
           <button id="btn-intro" className={`btn ${view === "intro" ? "active" : ""}`} onClick={() => setView("intro")}>📖 INTRO</button>
-          <button id="btn-index" className={`btn ${view === "index" ? "active" : ""}`} onClick={() => setView("index")}>≡ STORIES</button>
           <button id="btn-graph" className={`btn ${view === "graph" ? "active" : ""}`} onClick={() => setView("graph")}>⬡ CHARACTERS TREE</button>
           <button id="btn-tree" className={`btn ${view === "tree" ? "active" : ""}`} onClick={() => setView("tree")}>◈ STORY TREE</button>
           <a
@@ -186,7 +178,7 @@ export default function App() {
 
           {/* ── DESKTOP: editorial right panel ── */}
           <div className="intro-content-panel">
-            <button className="intro-close" onClick={() => setView("index")} title="Close">×</button>
+            <button className="intro-close" onClick={() => setView("tree")} title="Close">×</button>
             <div className="intro-watermark" aria-hidden="true">அ</div>
             <div className="intro-top-rule" />
             <div className="intro-content-inner">
@@ -202,7 +194,7 @@ export default function App() {
               <div className="intro-hero-text">
                 {data.intro?.content || "No introductory content available."}
               </div>
-              <button className="intro-hero-cta" onClick={() => setView("index")}>
+              <button className="intro-hero-cta" onClick={() => setView("tree")}>
                 BEGIN READING →
               </button>
             </div>
@@ -223,7 +215,7 @@ export default function App() {
                 <img src={`${import.meta.env.BASE_URL}author.png`} alt="Kidaa" className="m-intro-avatar-img" />
               </div>
 
-              <button className="m-intro-skip" onClick={() => setView("index")}>Skip ×</button>
+              <button className="m-intro-skip" onClick={() => setView("tree")}>Skip ×</button>
 
               <div className="m-intro-eyebrow">AMUDHAPURANAM · NEIGHBOURHOOD STORIES</div>
 
@@ -238,63 +230,13 @@ export default function App() {
                 {data.intro?.content || "No introductory content available."}
               </div>
 
-              <button className="m-intro-cta" onClick={() => setView("index")}>
+              <button className="m-intro-cta" onClick={() => setView("tree")}>
                 BEGIN READING →
               </button>
             </div>
           </div>
 
         </div>{/* end .intro-view */}
-
-
-        {/* ── INDEX / TABLE OF CONTENTS VIEW ── */}
-        <div className="index-view" style={{ display: view === "index" ? "flex" : "none" }}>
-          <div className="index-header">
-            <div className="index-kicker">AMUDHAPURANAM</div>
-            <h1 className="index-title">கதைகள்</h1>
-            <div className="index-sub">All Stories · Sorted by chapter order · Click any card to read</div>
-          </div>
-          <div className="index-grid">
-            {indexChapters.map((ch, i) => {
-              const chars = ch.characters
-                .map((cid) => data.characters.find((c) => c.id === cid))
-                .filter(Boolean) as Character[];
-              const orderNum = ch.chapterOrder ?? ch.timeline;
-              return (
-                <button
-                  key={ch.id}
-                  type="button"
-                  className="index-card"
-                  onClick={() => setActiveChapter(ch)}
-                  style={{ animationDelay: `${i * 40}ms` }}
-                >
-                  <div className="index-card-num">{String(orderNum).padStart(2, "0")}</div>
-                  <div className="index-card-body">
-                    <div className="index-card-tamil">{ch.title}</div>
-                    <div className="index-card-en">{ch.titleEn}</div>
-                    {ch.location && (
-                      <div className="index-card-loc">{ch.location}</div>
-                    )}
-                    {chars.length > 0 && (
-                      <div className="index-card-chars">
-                        {chars.map((c) => (
-                          <span
-                            key={c.id}
-                            className="index-card-char"
-                            style={{ background: c.color + "18", border: `1px solid ${c.color}44`, color: c.color }}
-                          >
-                            {c.name}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <div className="index-card-arrow">→</div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
 
         {/* Characters Tree View */}
         <div className="graph-view" style={{ display: view === "graph" ? "block" : "none", position: "absolute", inset: 0 }}>
@@ -327,14 +269,6 @@ export default function App() {
           >
             <span className="bn-icon">📖</span>
             <span className="bn-label">Intro</span>
-          </div>
-          <div
-            id="bn-index"
-            className={`bn-item ${view === "index" ? "active" : ""}`}
-            onClick={() => setView("index")}
-          >
-            <span className="bn-icon">≡</span>
-            <span className="bn-label">Stories</span>
           </div>
           <div
             id="bn-graph"
