@@ -143,6 +143,22 @@
       "type": "parent",
       "label": "Father & Daughter",
       "description": "Sivanaindhaan is Kayal's affectionate father."
+    },
+    {
+      "id": "r19",
+      "source": "ameer",
+      "target": "amudhan",
+      "type": "friend",
+      "label": "Friends",
+      "description": "College friends who share trust and support during Amudhan's trip to Gokarna."
+    },
+    {
+      "id": "r20",
+      "source": "guru",
+      "target": "amudhan",
+      "type": "conflict",
+      "label": "Conflict",
+      "description": "Confrontation in Gokarna over Vennila."
     }
   ]
 }
