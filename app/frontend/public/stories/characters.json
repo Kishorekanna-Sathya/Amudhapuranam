@@ -76,6 +76,20 @@
       "role": "Amudhan's Sister",
       "color": "#FD79A8",
       "description": "Amudhan's beloved younger sister, whose gentle presence and early loss."
+    },
+    {
+      "id": "ameer",
+      "name": "Ameer",
+      "role": "College Friend",
+      "color": "#00B894",
+      "description": "Amudhan's supportive college friend who accompanies him to Gokarna."
+    },
+    {
+      "id": "guru",
+      "name": "Guru",
+      "role": "Rival",
+      "color": "#D63031",
+      "description": "Vennila's college mate whose claim of a relationship with her creates a painful confrontation for Amudhan."
     }
   ]
 }
