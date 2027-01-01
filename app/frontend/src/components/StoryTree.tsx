@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import type { Chapter, Character } from "../data/jsonLoader";
-import { ZoomIn, ZoomOut, RefreshCw, GitFork, BookOpen, ChevronRight, X, ExternalLink } from "lucide-react";
+import { ZoomIn, ZoomOut, RefreshCw, GitFork, BookOpen, ChevronRight, X, ExternalLink, List, ChevronDown } from "lucide-react";
 
 interface Props {
   chapters: Chapter[];
@@ -21,11 +21,24 @@ export default function StoryTree({ chapters, characters, onSelectChapter }: Pro
   const containerRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(0.85);
   const [pan, setPan] = useState({ x: 20, y: 30 });
+  const zoomRef = useRef(zoom);
+  const panRef = useRef(pan);
+  zoomRef.current = zoom;
+  panRef.current = pan;
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+  const dragOriginRef = useRef({ x: 0, y: 0 });
+  const dragMovedRef = useRef(false);
   const touchStartRef = useRef<{ x: number; y: number; dist?: number }>({ x: 0, y: 0 });
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [showStoryList, setShowStoryList] = useState(false);
+  const [containerSize, setContainerSize] = useState({ width: 1200, height: 800 });
+
+  const timelineChapters = useMemo(
+    () => [...chapters].sort((a, b) => a.timeline - b.timeline),
+    [chapters]
+  );
 
   // Responsive mobile state
   const [isMobile, setIsMobile] = useState<boolean>(
@@ -171,7 +184,9 @@ export default function StoryTree({ chapters, characters, onSelectChapter }: Pro
   const centerTree = () => {
     if (!containerRef.current) return;
     const containerW = containerRef.current.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 390);
+    const containerH = containerRef.current.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 700);
     if (containerW <= 0) return;
+    setContainerSize({ width: containerW, height: containerH });
     const calcZoom = isMobile
       ? Math.min(1.0, Math.max(0.6, (containerW - 24) / canvasWidth))
       : 0.85;
@@ -192,15 +207,52 @@ export default function StoryTree({ chapters, characters, onSelectChapter }: Pro
     return () => observer.disconnect();
   }, [canvasWidth, isMobile]);
 
+  // Wheel / trackpad scroll & pinch-zoom support
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        const rect = el.getBoundingClientRect();
+        const cursorX = e.clientX - rect.left;
+        const cursorY = e.clientY - rect.top;
+        const prevZoom = zoomRef.current;
+        const nextZoom = Math.max(0.35, Math.min(1.8, prevZoom * Math.exp(-e.deltaY * 0.005)));
+        const scale = nextZoom / prevZoom;
+        const prevPan = panRef.current;
+        setZoom(nextZoom);
+        setPan({
+          x: cursorX - (cursorX - prevPan.x) * scale,
+          y: cursorY - (cursorY - prevPan.y) * scale,
+        });
+      } else {
+        setPan((p) => ({
+          x: p.x - e.deltaX,
+          y: p.y - e.deltaY,
+        }));
+      }
+    };
+
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, []);
+
   // Mouse pan handlers
   const handleMouseDown = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest(".tree-node-card")) return;
+    if ((e.target as HTMLElement).closest("button")) return;
+    dragMovedRef.current = false;
+    dragOriginRef.current = { x: e.clientX, y: e.clientY };
     setIsDragging(true);
     setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
     if (!isDragging) return;
+    if (Math.hypot(e.clientX - dragOriginRef.current.x, e.clientY - dragOriginRef.current.y) > 6) {
+      dragMovedRef.current = true;
+    }
     setPan({ x: e.clientX - dragStart.x, y: e.clientY - dragStart.y });
   };
 
@@ -208,8 +260,10 @@ export default function StoryTree({ chapters, characters, onSelectChapter }: Pro
 
   // Touch pan & pinch zoom handlers for mobile devices
   const handleTouchStart = (e: React.TouchEvent) => {
-    if ((e.target as HTMLElement).closest(".tree-node-card")) return;
+    if ((e.target as HTMLElement).closest("button")) return;
+    dragMovedRef.current = false;
     if (e.touches.length === 1) {
+      dragOriginRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
       touchStartRef.current = {
         x: e.touches[0].clientX - pan.x,
         y: e.touches[0].clientY - pan.y,
@@ -225,11 +279,15 @@ export default function StoryTree({ chapters, characters, onSelectChapter }: Pro
 
   const handleTouchMove = (e: React.TouchEvent) => {
     if (e.touches.length === 1 && isDragging) {
+      if (Math.hypot(e.touches[0].clientX - dragOriginRef.current.x, e.touches[0].clientY - dragOriginRef.current.y) > 6) {
+        dragMovedRef.current = true;
+      }
       setPan({
         x: e.touches[0].clientX - touchStartRef.current.x,
         y: e.touches[0].clientY - touchStartRef.current.y,
       });
     } else if (e.touches.length === 2 && touchStartRef.current.dist) {
+      dragMovedRef.current = true;
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       const dist = Math.hypot(dx, dy);
@@ -293,12 +351,21 @@ export default function StoryTree({ chapters, characters, onSelectChapter }: Pro
             <span>STORY HIERARCHY TREE</span>
           </div>
           <div className="tree-subtitle">
-            {isMobile ? "Tap node to inspect story & characters" : "Vertical dependency flow · Tap or click node to read story"}
+            {isMobile ? "Scroll or drag · Tap node to read story" : "Scroll or drag to explore · Click any node to read story"}
           </div>
         </div>
 
         {/* Zoom & View Controls */}
         <div className="tree-controls">
+          <button
+            className={`tree-list-btn ${showStoryList ? "active" : ""}`}
+            onClick={() => setShowStoryList((v) => !v)}
+            title="List of Stories"
+            aria-label="List of Stories"
+          >
+            <List size={15} />
+            <span>List of Stories</span>
+          </button>
           <button className="tree-btn" onClick={() => setZoom((z) => Math.min(z + 0.15, 1.8))} title="Zoom In" aria-label="Zoom In">
             <ZoomIn size={16} />
           </button>
@@ -310,6 +377,38 @@ export default function StoryTree({ chapters, characters, onSelectChapter }: Pro
           </button>
         </div>
       </div>
+
+      {/* Compact Timeline Story List Panel */}
+      {showStoryList && (
+        <div className="tree-story-list-panel" role="dialog" aria-label="List of Stories">
+          <div className="tree-story-list-hdr">
+            <span>LIST OF STORIES · TIMELINE</span>
+            <button
+              className="tree-story-list-close"
+              onClick={() => setShowStoryList(false)}
+              aria-label="Close list"
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <div className="tree-story-list-items">
+            {timelineChapters.map((ch, idx) => (
+              <button
+                key={ch.id}
+                type="button"
+                className="tree-story-list-item"
+                onClick={() => {
+                  setShowStoryList(false);
+                  onSelectChapter(ch);
+                }}
+              >
+                <span className="tree-story-list-num">{String(idx + 1).padStart(2, "0")}</span>
+                <span className="tree-story-list-title">{ch.title}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Main Interactive Canvas Area */}
       <div
@@ -333,11 +432,11 @@ export default function StoryTree({ chapters, characters, onSelectChapter }: Pro
           {/* SVG Links Layer */}
           <svg className="tree-svg-layer" style={{ width: canvasWidth, height: canvasHeight }}>
             <defs>
-              <linearGradient id="link-grad-default" x1="0%" y1="0%" x2="0%" y2="100%">
+              <linearGradient id="link-grad-default" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={canvasHeight}>
                 <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.4" />
                 <stop offset="100%" stopColor="var(--border-strong)" stopOpacity="0.5" />
               </linearGradient>
-              <linearGradient id="link-grad-active" x1="0%" y1="0%" x2="0%" y2="100%">
+              <linearGradient id="link-grad-active" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={canvasHeight}>
                 <stop offset="0%" stopColor="var(--accent)" stopOpacity="1" />
                 <stop offset="100%" stopColor="var(--accent-hover)" stopOpacity="1" />
               </linearGradient>
@@ -425,6 +524,7 @@ export default function StoryTree({ chapters, characters, onSelectChapter }: Pro
                   onMouseEnter={() => setHoveredNodeId(ch.id)}
                   onMouseLeave={() => setHoveredNodeId(null)}
                   onClick={() => {
+                    if (dragMovedRef.current) return;
                     setSelectedNodeId(ch.id);
                     if (!isMobile) onSelectChapter(ch);
                   }}
@@ -492,7 +592,46 @@ export default function StoryTree({ chapters, characters, onSelectChapter }: Pro
               );
             })}
           </div>
+        {/* ── HTML Nodes Layer ── */}
         </div>
+
+        {/* Vertical Scrollbar Track Indicator */}
+        {(() => {
+          const contentH = canvasHeight * zoom;
+          const viewH = containerSize.height;
+          if (contentH <= viewH + 20) return null;
+          const topOffset = isMobile ? 70 : 30;
+          const scrollableRange = Math.max(1, contentH - viewH + topOffset + 40);
+          const thumbHeightPct = Math.max(16, Math.min(90, (viewH / contentH) * 100));
+          const progress = Math.max(0, Math.min(1, (topOffset - pan.y) / scrollableRange));
+          const thumbTopPct = progress * (100 - thumbHeightPct);
+          const hasMoreBelow = pan.y + contentH > viewH + 24;
+
+          return (
+            <>
+              <div className="tree-scrollbar-track" aria-hidden="true">
+                <div
+                  className="tree-scrollbar-thumb"
+                  style={{ height: `${thumbHeightPct}%`, top: `${thumbTopPct}%` }}
+                />
+              </div>
+              {hasMoreBelow && (
+                <button
+                  type="button"
+                  className="tree-scroll-hint"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const minPanY = Math.min(0, viewH - contentH - 40);
+                    setPan((p) => ({ ...p, y: Math.max(minPanY, p.y - viewH * 0.55) }));
+                  }}
+                >
+                  <span>More stories below</span>
+                  <ChevronDown size={15} />
+                </button>
+              )}
+            </>
+          );
+        })()}
       </div>
 
       {/* Mobile Inspector Drawer Sheet when node is selected */}
